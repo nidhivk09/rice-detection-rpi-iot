@@ -1,4 +1,4 @@
-# 🌾 Rice Grain Counter — Phone Camera Edition
+# Rice Grain Counter — Phone Camera Edition
 
 Replaces the PiCamera module with your phone's browser camera.
 The Raspberry Pi runs a Flask server; your phone connects to it over WiFi.
