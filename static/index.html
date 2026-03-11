@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rice Counter</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playfair+Display:wght@700;900&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0e0c;
+    --surface: #1a1814;
+    --surface2: #242019;
+    --gold: #d4a843;
+    --gold-light: #f0c96a;
+    --green: #5aad6e;
+    --green-glow: rgba(90,173,110,0.3);
+    --text: #ede8df;
+    --text-muted: #8a8070;
+    --border: rgba(212,168,67,0.2);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    overflow-x: hidden;
+  }
+
+  body {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 0 40px;
+  }
+
+  /* Grain texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .header {
+    width: 100%;
+    padding: 28px 24px 0;
+    position: relative;
+    z-index: 1;
+  }
+
+  .header-line {
+    width: 100%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin-bottom: 20px;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .grain-icon {
+    font-size: 32px;
+    line-height: 1;
+    filter: drop-shadow(0 0 8px rgba(212,168,67,0.6));
+  }
+
+  .title-text h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--gold-light);
+    letter-spacing: -0.5px;
+    line-height: 1;
+  }
+
+  .title-text p {
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  .main {
+    width: 100%;
+    max-width: 480px;
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Camera section */
+  .camera-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .camera-label {
+    padding: 10px 14px;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+
+  .dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 1.5s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  #videoContainer {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: #0a0a08;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+  }
+
+  #canvas { display: none; }
+
+  .camera-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-muted);
+  }
+
+  .camera-placeholder svg { opacity: 0.4; }
+  .camera-placeholder span { font-size: 11px; letter-spacing: 0.1em; }
+
+  /* Preview */
+  #previewContainer {
+    display: none;
+    position: relative;
+  }
+
+  #previewImg {
+    width: 100%;
+    display: block;
+  }
+
+  .preview-badge {
+    position: absolute;
+    top: 10px; right: 10px;
+    background: rgba(15,14,12,0.85);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--gold);
+    backdrop-filter: blur(4px);
+  }
+
+  /* Result overlay on processed image */
+  #resultContainer {
+    display: none;
+    position: relative;
+  }
+
+  #resultImg {
+    width: 100%;
+    display: block;
+  }
+
+  /* Count display */
+  .count-card {
+    display: none;
+    background: var(--surface);
+    border: 1px solid rgba(90,173,110,0.4);
+    border-radius: 12px;
+    padding: 24px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .count-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(90,173,110,0.08), transparent 70%);
+    pointer-events: none;
+  }
+
+  .count-label {
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .count-number {
+    font-family: 'Playfair Display', serif;
+    font-size: 72px;
+    font-weight: 900;
+    color: var(--green);
+    line-height: 1;
+    text-shadow: 0 0 30px var(--green-glow);
+    animation: countIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes countIn {
+    from { transform: scale(0.6); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .count-unit {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-top: 6px;
+  }
+
+  /* Buttons */
+  .btn-row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 14px;
+    border-radius: 8px;
+    border: none;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: var(--gold);
+    color: var(--bg);
+    font-weight: 500;
+  }
+
+  .btn-primary:hover { background: var(--gold-light); }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover { color: var(--text); border-color: var(--gold); }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .btn-count {
+    background: var(--surface2);
+    color: var(--green);
+    border: 1px solid rgba(90,173,110,0.4);
+    width: 100%;
+    padding: 16px;
+  }
+
+  .btn-count:hover:not(:disabled) { background: rgba(90,173,110,0.12); }
+
+  /* Upload alternative */
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--text-muted);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .divider::before, .divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .upload-area {
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 18px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+  }
+
+  .upload-area:hover { border-color: var(--gold); background: var(--surface2); }
+  .upload-area p { font-size: 10px; color: var(--text-muted); letter-spacing: 0.08em; }
+  .upload-area span { font-size: 9px; color: var(--gold); }
+  #fileInput { display: none; }
+
+  /* Status */
+  .status-bar {
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-bar.loading {
+    display: flex;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--gold);
+  }
+
+  .status-bar.error {
+    display: flex;
+    background: rgba(180,60,60,0.12);
+    border: 1px solid rgba(180,60,60,0.3);
+    color: #e07070;
+  }
+
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid rgba(212,168,67,0.2);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* History */
+  .history-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .history-header {
+    padding: 10px 14px;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .history-list {
+    max-height: 160px;
+    overflow-y: auto;
+  }
+
+  .history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    animation: slideIn 0.3s ease;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .history-item:last-child { border-bottom: none; }
+  .history-time { font-size: 9px; color: var(--text-muted); }
+  .history-count { font-size: 14px; color: var(--gold-light); font-weight: 500; }
+  .history-unit { font-size: 9px; color: var(--text-muted); margin-left: 4px; }
+
+  .empty-history {
+    padding: 20px;
+    text-align: center;
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-line"></div>
+  <div class="title-row">
+    <div class="grain-icon">🌾</div>
+    <div class="title-text">
+      <h1>Rice Counter</h1>
+      <p>Grain detection &amp; measurement system</p>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- Camera Card -->
+  <div class="camera-card">
+    <div class="camera-label">
+      <div class="dot" id="camDot"></div>
+      <span id="camLabelText">Camera</span>
+    </div>
+    <div id="videoContainer">
+      <div class="camera-placeholder" id="placeholder">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <span>Tap to start camera</span>
+      </div>
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="canvas"></canvas>
+    </div>
+    <!-- Captured preview -->
+    <div id="previewContainer">
+      <img id="previewImg" alt="Captured">
+      <div class="preview-badge">Captured</div>
+    </div>
+    <!-- Result image -->
+    <div id="resultContainer">
+      <img id="resultImg" alt="Processed">
+      <div class="preview-badge" style="color:var(--green); border-color:rgba(90,173,110,0.5)">Processed</div>
+    </div>
+  </div>
+
+  <!-- Camera controls -->
+  <div class="btn-row" id="cameraControls">
+    <button class="btn btn-primary" id="btnStartCam">Start Camera</button>
+    <button class="btn btn-secondary" id="btnCapture" disabled>📸 Capture</button>
+  </div>
+
+  <!-- Count / Retake -->
+  <div id="countControls" style="display:none; display:none">
+    <button class="btn btn-count" id="btnCount">⚙ Count Grains</button>
+  </div>
+  <div class="btn-row" id="retakeControls" style="display:none">
+    <button class="btn btn-secondary" id="btnRetake">↺ Retake</button>
+    <button class="btn btn-count" id="btnCountAction" style="flex:2">⚙ Count Grains</button>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar" id="statusBar">
+    <div class="spinner" id="spinner"></div>
+    <span id="statusText">Processing image...</span>
+  </div>
+
+  <!-- Count Result -->
+  <div class="count-card" id="countCard">
+    <div class="count-label">Rice grains detected</div>
+    <div class="count-number" id="countNumber">0</div>
+    <div class="count-unit">grains counted</div>
+  </div>
+
+  <!-- Divider + Upload -->
+  <div class="divider">or upload photo</div>
+
+  <label class="upload-area" for="fileInput">
+    <p>Tap to upload from gallery</p>
+    <span>JPG / PNG supported</span>
+  </label>
+  <input type="file" id="fileInput" accept="image/*">
+
+  <!-- History -->
+  <div class="history-card">
+    <div class="history-header">Session History</div>
+    <div class="history-list" id="historyList">
+      <div class="empty-history" id="emptyHistory">No counts yet</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const video       = document.getElementById('video');
+const canvas      = document.getElementById('canvas');
+const placeholder = document.getElementById('placeholder');
+const previewCon  = document.getElementById('previewContainer');
+const previewImg  = document.getElementById('previewImg');
+const resultCon   = document.getElementById('resultContainer');
+const resultImg   = document.getElementById('resultImg');
+const camDot      = document.getElementById('camDot');
+const camLabel    = document.getElementById('camLabelText');
+
+const btnStart    = document.getElementById('btnStartCam');
+const btnCapture  = document.getElementById('btnCapture');
+const btnRetake   = document.getElementById('btnRetake');
+const btnCount    = document.getElementById('btnCountAction');
+const cameraCtrl  = document.getElementById('cameraControls');
+const retakeCtrl  = document.getElementById('retakeControls');
+
+const statusBar   = document.getElementById('statusBar');
+const statusText  = document.getElementById('statusText');
+const spinner     = document.getElementById('spinner');
+const countCard   = document.getElementById('countCard');
+const countNum    = document.getElementById('countNumber');
+const fileInput   = document.getElementById('fileInput');
+const historyList = document.getElementById('historyList');
+const emptyHist   = document.getElementById('emptyHistory');
+
+let stream = null;
+let capturedDataUrl = null;
+let history = [];
+
+// ── Camera ────────────────────────────────────────────────
+btnStart.addEventListener('click', startCamera);
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    video.style.display = 'block';
+    placeholder.style.display = 'none';
+    camDot.classList.add('live');
+    camLabel.textContent = 'Live Camera';
+    btnStart.textContent = '⏹ Stop';
+    btnStart.onclick = stopCamera;
+    btnCapture.disabled = false;
+  } catch (e) {
+    showError('Camera access denied. Please allow camera permission or upload a photo instead.');
+  }
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.style.display = 'none';
+  placeholder.style.display = 'flex';
+  camDot.classList.remove('live');
+  camLabel.textContent = 'Camera';
+  btnStart.textContent = 'Start Camera';
+  btnStart.onclick = startCamera;
+  btnCapture.disabled = true;
+}
+
+// ── Capture ───────────────────────────────────────────────
+btnCapture.addEventListener('click', () => {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  capturedDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+
+  // Show preview
+  previewImg.src = capturedDataUrl;
+  video.style.display = 'none';
+  previewCon.style.display = 'block';
+  resultCon.style.display = 'none';
+
+  // Switch controls
+  cameraCtrl.style.display = 'none';
+  retakeCtrl.style.display = 'flex';
+  countCard.style.display = 'none';
+  hideStatus();
+});
+
+// ── Retake ────────────────────────────────────────────────
+btnRetake.addEventListener('click', () => {
+  capturedDataUrl = null;
+  previewCon.style.display = 'none';
+  resultCon.style.display = 'none';
+  video.style.display = 'block';
+  cameraCtrl.style.display = 'flex';
+  retakeCtrl.style.display = 'none';
+  countCard.style.display = 'none';
+  hideStatus();
+});
+
+// ── File Upload ───────────────────────────────────────────
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    capturedDataUrl = ev.target.result;
+    previewImg.src = capturedDataUrl;
+    // Stop live camera if running
+    if (stream) stopCamera();
+    video.style.display = 'none';
+    placeholder.style.display = 'none';
+    previewCon.style.display = 'block';
+    resultCon.style.display = 'none';
+    cameraCtrl.style.display = 'none';
+    retakeCtrl.style.display = 'flex';
+    countCard.style.display = 'none';
+    hideStatus();
+    btnRetake.textContent = '× Clear';
+  };
+  reader.readAsDataURL(file);
+});
+
+// ── Count ─────────────────────────────────────────────────
+btnCount.addEventListener('click', countGrains);
+
+async function countGrains() {
+  if (!capturedDataUrl) return;
+  btnCount.disabled = true;
+  showLoading('Sending to Raspberry Pi...');
+  countCard.style.display = 'none';
+
+  try {
+    const res = await fetch('/count', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: capturedDataUrl })
+    });
+
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Server error');
+
+    // Show annotated result
+    resultImg.src = 'data:image/jpeg;base64,' + data.result_image;
+    previewCon.style.display = 'none';
+    resultCon.style.display = 'block';
+
+    // Animate count
+    hideStatus();
+    countCard.style.display = 'block';
+    animateCount(data.count);
+
+    // Add to history
+    addHistory(data.count);
+
+  } catch (err) {
+    showError('Error: ' + err.message);
+  } finally {
+    btnCount.disabled = false;
+  }
+}
+
+function animateCount(target) {
+  countNum.textContent = '0';
+  const duration = Math.min(800, target * 12);
+  const start = performance.now();
+  function step(now) {
+    const progress = Math.min((now - start) / duration, 1);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    countNum.textContent = Math.round(ease * target);
+    if (progress < 1) requestAnimationFrame(step);
+    else countNum.textContent = target;
+  }
+  requestAnimationFrame(step);
+}
+
+// ── History ───────────────────────────────────────────────
+function addHistory(count) {
+  const now = new Date();
+  const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  history.unshift({ count, time });
+  if (history.length > 10) history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  if (history.length === 0) {
+    emptyHist.style.display = 'block';
+    return;
+  }
+  emptyHist.style.display = 'none';
+  historyList.innerHTML = history.map(h => `
+    <div class="history-item">
+      <span class="history-time">${h.time}</span>
+      <div>
+        <span class="history-count">${h.count}</span>
+        <span class="history-unit">grains</span>
+      </div>
+    </div>
+  `).join('') + (history.length === 0 ? '<div class="empty-history" id="emptyHistory">No counts yet</div>' : '');
+}
+
+// ── Status helpers ────────────────────────────────────────
+function showLoading(msg) {
+  statusBar.className = 'status-bar loading';
+  spinner.style.display = 'block';
+  statusText.textContent = msg;
+}
+
+function showError(msg) {
+  statusBar.className = 'status-bar error';
+  spinner.style.display = 'none';
+  statusText.textContent = msg;
+}
+
+function hideStatus() {
+  statusBar.className = 'status-bar';
+}
+</script>
+</body>
+</html>
